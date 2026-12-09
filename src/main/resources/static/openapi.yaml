@@ -11,6 +11,7 @@ tags:
   - name: Accounts
   - name: Categories
   - name: Transactions
+  - name: Budgets
 security:
   - bearerAuth: []
 
@@ -389,6 +390,81 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /budgets:
+    get:
+      tags: [Budgets]
+      summary: Listar los presupuestos de un mes (con gasto, saldo y estado calculados)
+      description: Si se omite month o year, se usa el valor actual en la zona horaria del usuario (por defecto America/Santiago). Orden por categoryName. Un parámetro inválido responde 400 VALIDATION_ERROR.
+      parameters:
+        - { name: month, in: query, description: 'Mes (1-12). Por defecto, el mes actual del usuario', schema: { type: integer, minimum: 1, maximum: 12 } }
+        - { name: year, in: query, description: 'Año (2000-2100). Por defecto, el año actual del usuario', schema: { type: integer, minimum: 2000, maximum: 2100 } }
+        - { name: status, in: query, description: Filtra por estado calculado, schema: { $ref: '#/components/schemas/BudgetStatus' } }
+      responses:
+        '200':
+          description: Presupuestos del periodo (lista vacía si no hay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetListResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Budgets]
+      summary: Crear un presupuesto mensual para una categoría de gasto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBudgetRequest' }
+            example: { categoryId: 3fa85f64-5717-4562-b3fc-2c963f66afa6, amount: 100000, month: 6, year: 2026, alertPercent: 80 }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Ya existe un presupuesto para la categoría, mes y año (code DUPLICATE_BUDGET)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: La categoría no es de tipo EXPENSE (code INVALID_CATEGORY_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /budgets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Budgets]
+      summary: Actualizar parcialmente un presupuesto (solo amount y alertPercent)
+      description: Un campo omitido conserva su valor; un cuerpo vacío responde 200 sin cambios. categoryId, month y year son inmutables y se ignoran si se envían.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBudgetRequest' }
+            example: { amount: 120000, alertPercent: 90 }
+      responses:
+        '200':
+          description: Actualizado (con gasto, saldo y estado recalculados)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Budgets]
+      summary: Eliminar un presupuesto (no afecta a las transacciones)
+      responses:
+        '204': { description: Eliminado }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -576,3 +652,42 @@ components:
         first: { type: boolean }
         last: { type: boolean }
         empty: { type: boolean }
+    BudgetStatus:
+      type: string
+      description: 'EXCEEDED si spent >= amount; ALERTED si spent*100 >= amount*alertPercent; si no ACTIVE. Se calcula al leer; no hay notificaciones'
+      enum: [ACTIVE, ALERTED, EXCEEDED]
+    CreateBudgetRequest:
+      type: object
+      required: [categoryId, amount, month, year]
+      properties:
+        categoryId: { type: string, format: uuid }
+        amount: { type: number, exclusiveMinimum: true, minimum: 0, description: 'Máximo 13 enteros y 2 decimales' }
+        month: { type: integer, minimum: 1, maximum: 12 }
+        year: { type: integer, minimum: 2000, maximum: 2100 }
+        alertPercent: { type: integer, minimum: 1, maximum: 100, default: 80 }
+    UpdateBudgetRequest:
+      type: object
+      description: Todos los campos son opcionales. categoryId, month y year no se declaran porque son inmutables (se ignoran si se envían)
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0, description: 'Máximo 13 enteros y 2 decimales' }
+        alertPercent: { type: integer, minimum: 1, maximum: 100 }
+    BudgetResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+        categoryIcon: { type: string }
+        amount: { type: number }
+        spent: { type: number, description: 'Gasto neto del mes (EXPENSE menos reversos); monedas sumadas sin conversión' }
+        remaining: { type: number, description: 'amount - spent; puede ser negativo' }
+        alertPercent: { type: integer }
+        status: { $ref: '#/components/schemas/BudgetStatus' }
+        month: { type: integer }
+        year: { type: integer }
+    BudgetListResponse:
+      type: object
+      properties:
+        budgets:
+          type: array
+          items: { $ref: '#/components/schemas/BudgetResponse' }
