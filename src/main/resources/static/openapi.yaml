@@ -1,0 +1,578 @@
+openapi: 3.0.3
+info:
+  title: Finanzas API
+  version: 1.0.0
+  description: Backend de finanzas personales. Importe este archivo en Swagger Editor o Postman. Use POST /auth/login o /auth/register, luego haga clic en Authorize y pegue el accessToken.
+servers:
+  - url: http://localhost:8080/api/v1
+tags:
+  - name: Auth
+  - name: Users
+  - name: Accounts
+  - name: Categories
+  - name: Transactions
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrar un nuevo usuario
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example: { name: Test User, email: test@example.com, password: password123 }
+      responses:
+        '201':
+          description: Usuario creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Iniciar sesión
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { email: test@example.com, password: password123 }
+      responses:
+        '200':
+          description: Autenticado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotar el refresh token y obtener un nuevo access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: Tokens renovados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revocar un refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '204': { description: Sesión cerrada }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Obtener el perfil del usuario autenticado
+      responses:
+        '200':
+          description: Perfil
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Users]
+      summary: Actualizar el perfil (name, avatar; avatar null lo borra, omitido lo conserva)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: Perfil actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /users/me/password:
+    put:
+      tags: [Users]
+      summary: Cambiar la contraseña (revoca todos los refresh tokens y emite un nuevo par)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200':
+          description: Contraseña actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400':
+          description: 'INVALID_CURRENT_PASSWORD (contraseña actual incorrecta) o VALIDATION_ERROR (campos ausentes, nueva contraseña fuera de 8-100 caracteres o cuerpo ilegible)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422':
+          description: 'PASSWORD_UNCHANGED (la nueva contraseña es igual a la actual)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /users/me/config:
+    get:
+      tags: [Users]
+      summary: Obtener la configuración del usuario
+      responses:
+        '200':
+          description: Configuración
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserConfigResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Users]
+      summary: Actualizar la configuración (campos omitidos se conservan; preferences se fusiona)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateConfigRequest' }
+      responses:
+        '200':
+          description: Configuración actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserConfigResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /accounts:
+    get:
+      tags: [Accounts]
+      summary: Listar las cuentas del usuario autenticado
+      responses:
+        '200':
+          description: Cuentas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AccountResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Accounts]
+      summary: Crear una cuenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountRequest' }
+            example: { name: Main account, type: CHECKING, color: '#3366FF', icon: wallet }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /accounts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Accounts]
+      summary: Obtener una cuenta
+      responses:
+        '200':
+          description: Cuenta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Accounts]
+      summary: Actualizar una cuenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountRequest' }
+      responses:
+        '200':
+          description: Actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Accounts]
+      summary: Eliminar una cuenta (422 ACCOUNT_HAS_TRANSACTIONS si es referenciada por alguna transacción)
+      responses:
+        '204': { description: Eliminado }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /accounts/{id}/toggle:
+    patch:
+      tags: [Accounts]
+      summary: Alternar isActive
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Estado alternado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountResponse' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /categories:
+    get:
+      tags: [Categories]
+      summary: Listar las categorías del sistema y del usuario
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/TransactionType' }
+      responses:
+        '200':
+          description: Categorías
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CategoryResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Categories]
+      summary: Crear una categoría
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryRequest' }
+            example: { name: Groceries, type: EXPENSE }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Categories]
+      summary: Obtener una categoría
+      responses:
+        '200':
+          description: Categoría
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Categories]
+      summary: Actualizar una categoría de usuario (las categorías del sistema no se pueden modificar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryRequest' }
+      responses:
+        '200':
+          description: Actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Categories]
+      summary: Eliminar una categoría de usuario (falla si está en uso)
+      responses:
+        '204': { description: Eliminado }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: Listar transacciones (paginadas y filtradas)
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: accountId, in: query, description: Coincide con la cuenta de origen o con el destino de la transferencia, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/TransactionType' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, description: Máximo 100, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Página de transacciones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionPage' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Transactions]
+      summary: Crear una transacción (actualiza los saldos de las cuentas)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTransactionRequest' }
+            example:
+              amount: 1000
+              date: '2026-11-17'
+              type: EXPENSE
+              accountId: 00000000-0000-0000-0000-000000000000
+              categoryId: 00000000-0000-0000-0000-000000000000
+              description: Lunch
+              currency: CLP
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /transactions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Transactions]
+      summary: Obtener una transacción
+      responses:
+        '200':
+          description: Transacción
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionResponse' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Transactions]
+      summary: Revertir una transacción (crea un contraasiento; se conserva la original)
+      responses:
+        '200':
+          description: Transacción de reversa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionResponse' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    AccountType:
+      type: string
+      enum: [CHECKING, VIEW, SAVINGS, CREDIT_CARD, CASH, OTHER]
+    TransactionType:
+      type: string
+      enum: [INCOME, EXPENSE, TRANSFER]
+    ErrorResponse:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+        code: { type: string }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+        timestamp: { type: string, format: date-time }
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 100 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 100 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    UserSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer }
+        user: { $ref: '#/components/schemas/UserSummary' }
+    UserConfigResponse:
+      type: object
+      properties:
+        currency: { type: string, enum: [CLP, USD, EUR] }
+        language: { type: string, enum: [es, en] }
+        timezone: { type: string, example: America/Santiago }
+        preferences: { type: object, additionalProperties: true }
+    UserResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        avatar: { type: string, nullable: true }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        config: { $ref: '#/components/schemas/UserConfigResponse' }
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 3, maxLength: 100 }
+        avatar: { type: string, maxLength: 500, nullable: true }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 8, maxLength: 100 }
+    UpdateConfigRequest:
+      type: object
+      properties:
+        currency: { type: string, enum: [CLP, USD, EUR] }
+        language: { type: string, enum: [es, en] }
+        timezone: { type: string, description: 'Identificador de región IANA del conjunto disponible en el JDK (p. ej. America/Santiago, UTC). Se rechazan desfases como +03:00 o Z. Distingue mayúsculas (igual que currency y language)' }
+        preferences:
+          type: object
+          additionalProperties: true
+          description: 'JSON Merge Patch; una clave con null se elimina. Solo los objetos se fusionan recursivamente; arreglos y escalares se reemplazan. Límites provisionales (supuesto no confirmado): resultado > 8 KB (8192 bytes UTF-8) o profundidad > 5 (raíz = 1, cada objeto o arreglo anidado suma 1) responden 400 VALIDATION_ERROR, igual que raíz null o no objeto'
+    AccountRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        type: { $ref: '#/components/schemas/AccountType' }
+        color: { type: string, pattern: '^#([A-Fa-f0-9]{6})$' }
+        icon: { type: string, maxLength: 50 }
+    AccountResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/AccountType' }
+        balance: { type: number }
+        currency: { type: string }
+        color: { type: string }
+        icon: { type: string }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CategoryRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        type: { $ref: '#/components/schemas/TransactionType' }
+    CategoryResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/TransactionType' }
+        icon: { type: string }
+        color: { type: string }
+        isDefault: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateTransactionRequest:
+      type: object
+      required: [amount, date, type, accountId]
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0 }
+        date: { type: string, format: date }
+        type: { $ref: '#/components/schemas/TransactionType' }
+        accountId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        description: { type: string, maxLength: 500 }
+        currency: { type: string, example: CLP }
+        transferToAccountId: { type: string, format: uuid, description: Obligatorio para TRANSFER }
+    TransactionResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        accountName: { type: string }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+        type: { $ref: '#/components/schemas/TransactionType' }
+        amount: { type: number }
+        currency: { type: string }
+        date: { type: string, format: date }
+        description: { type: string }
+        receiptUrl: { type: string }
+        transferToAccountId: { type: string, format: uuid }
+        isReversal: { type: boolean }
+        reversedTransactionId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    TransactionPage:
+      type: object
+      description: Página de Spring Data
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/TransactionResponse' }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
+        first: { type: boolean }
+        last: { type: boolean }
+        empty: { type: boolean }
