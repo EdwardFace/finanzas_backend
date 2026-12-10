@@ -1,5 +1,6 @@
 package com.edward.finanzas_backend.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -10,8 +11,10 @@ import java.math.BigDecimal;
 /**
  * Partial update of a budget. A {@code null} field keeps the current value.
  * {@code categoryId}, {@code month} and {@code year} are intentionally not
- * declared: they are immutable and Jackson ignores them if sent.
+ * declared: they are immutable and are ignored if sent, regardless of the
+ * global {@code FAIL_ON_UNKNOWN_PROPERTIES} setting.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record UpdateBudgetRequest(
 
         @Positive(message = "amount must be greater than 0")

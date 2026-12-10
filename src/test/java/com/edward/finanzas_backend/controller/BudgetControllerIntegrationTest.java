@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -20,6 +23,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -37,6 +42,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @Transactional
 class BudgetControllerIntegrationTest {
+
+    // 2026-11-15 12:00 in America/Santiago (UTC-3 during DST): far from any month boundary in UTC or Santiago.
+    private static final Instant FIXED_INSTANT = Instant.parse("2026-11-15T15:00:00Z");
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("America/Santiago");
+
+    @TestConfiguration
+    static class FixedClockConfig {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(FIXED_INSTANT, ZoneId.of("UTC"));
+        }
+    }
+
+    @Autowired
+    private Clock clock;
 
     @Autowired
     private MockMvc mockMvc;
@@ -337,7 +358,7 @@ class BudgetControllerIntegrationTest {
     @Test
     @DisplayName("GET without params returns only the current month in the default zone")
     void list_defaultPeriod_returnsCurrentMonth() throws Exception {
-        LocalDate today = LocalDate.now(ZoneId.of("America/Santiago"));
+        LocalDate today = LocalDate.now(clock.withZone(DEFAULT_ZONE));
         YearMonth other = YearMonth.of(today.getYear(), today.getMonth()).plusMonths(1);
         createBudget(token, expenseCategoryId, today.getMonthValue(), today.getYear());
         createBudget(token, createCategory(token, "Other", "EXPENSE"), other.getMonthValue(), other.getYear());
